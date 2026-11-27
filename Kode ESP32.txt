@@ -1,0 +1,100 @@
+#include Wire.h
+#include LiquidCrystal_I2C.h
+
+ --- PEMETAAN PIN HARDWARE (UPDATE PIN 14) ---
+#define VIB_SENSOR_PIN     14   SW-420 Sensor Getar (Pindah ke Pin 14)
+#define BUZZER_PIN         5    Buzzer
+
+ HC-SR04 Sensor 1 (Tiang Kiri) & Sensor 2 (Tiang Kanan)
+#define TRIG1_PIN          18  
+#define ECHO1_PIN          19  
+#define TRIG2_PIN          25  
+#define ECHO2_PIN          26  
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+int skorFutsal = 0;
+bool statusGolSelesai = false;
+
+float bacaJarak(int trigPin, int echoPin) {
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+  
+  long durasi = pulseIn(echoPin, HIGH, 30000);
+  if (durasi == 0) return 999.0;
+  return (durasi  0.0343)  2.0;
+}
+
+void setup() {
+  Serial.begin(115200);
+  
+  pinMode(VIB_SENSOR_PIN, INPUT_PULLUP);
+  pinMode(WEIGHT_SENSOR_PIN, INPUT_PULLUP);
+  pinMode(BUZZER_PIN, OUTPUT);
+  
+  pinMode(TRIG1_PIN, OUTPUT); pinMode(ECHO1_PIN, INPUT);
+  pinMode(TRIG2_PIN, OUTPUT); pinMode(ECHO2_PIN, INPUT);
+
+  Wire.begin(21, 22);
+  lcd.init();
+  lcd.backlight();
+  
+  lcd.setCursor(0, 0); lcd.print(SMART FUTSAL IOT);
+  lcd.setCursor(0, 1); lcd.print(SKOR 0);
+  
+  Serial.println(SYSTEM_READY);
+}
+
+void loop() {
+  bool getarTerdeteksi = (digitalRead(VIB_SENSOR_PIN) == LOW);
+  bool bobotTerdeteksi = (digitalRead(WEIGHT_SENSOR_PIN) == LOW);
+  
+   Pembacaan Berurutan dengan Jeda 40ms (Cegah Crosstalk)
+  float jarak1 = bacaJarak(TRIG1_PIN, ECHO1_PIN);
+  delay(40); 
+  float jarak2 = bacaJarak(TRIG2_PIN, ECHO2_PIN);
+
+   Kirim data jarak live ke Web Streamlit
+  Serial.print(TELEMETRI);
+  Serial.print(jarak1);
+  Serial.print();
+  Serial.println(jarak2);
+
+  bool pemicuSensor = (getarTerdeteksi  bobotTerdeteksi);
+  bool jarakValid = (jarak1  20.0  jarak2  20.0);
+
+   Logika GSV Gol Valid
+  if (pemicuSensor && jarakValid) {
+    if (!statusGolSelesai) {
+      skorFutsal++;
+      statusGolSelesai = true;
+
+       Kirim sinyal gol ke Web Streamlit
+      Serial.print(EVENT_GOL);
+      Serial.print(jarak1);
+      Serial.print();
+      Serial.println(jarak2);
+
+       Display LCD & Buzzer
+      lcd.clear();
+      lcd.setCursor(0, 0); lcd.print( GOL VALID! );
+      lcd.setCursor(0, 1); lcd.print(SKOR ); lcd.print(skorFutsal);
+
+      digitalWrite(BUZZER_PIN, HIGH);
+      delay(1500);
+      digitalWrite(BUZZER_PIN, LOW);
+
+       Standby LCD
+      lcd.clear();
+      lcd.setCursor(0, 0); lcd.print(SMART FUTSAL IOT);
+      lcd.setCursor(0, 1); lcd.print(SKOR ); lcd.print(skorFutsal);
+    }
+  } else {
+    statusGolSelesai = false;
+  }
+
+  delay(150);
+}
